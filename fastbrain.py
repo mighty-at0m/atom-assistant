@@ -12,11 +12,11 @@ YES = {"yes", "yeah", "yep", "yes please", "do it", "go ahead", "confirm", "conf
        "yes do it", "yes go ahead", "i approve", "approved", "proceed"}
 NO = {"no", "nope", "cancel", "stop", "don't", "dont", "never mind", "no thanks"}
 
-# The conversational model lives in brains.py (Groq step of the chain); these mirror its
-# defaults so the choice is visible here. Override with ATOM_GROQ_MODEL /
-# ATOM_GROQ_FALLBACK_MODEL. Trivial commands never reach the model at all: spoken yes/no
+# The conversational model lives in brains.py (the chain runs Gemini first, then Groq);
+# these mirror the Groq step's defaults so the choice is visible here. Override with
+# ATOM_GROQ_MODEL / ATOM_GROQ_FALLBACK_MODEL. Trivial commands never reach the model at all: spoken yes/no
 # confirmations and panel commands are handled in code above and below.
-MODEL = "llama-3.3-70b-versatile"
+MODEL = "openai/gpt-oss-120b"
 FALLBACK_MODEL = "openai/gpt-oss-20b"  # tried on Groq if MODEL errors or is rate-limited
 MAX_TOOL_ROUNDS = 8  # enough for look -> click -> look -> click tasks
 
@@ -207,6 +207,16 @@ def _ask(text, should_stop=None):
         if isinstance(error, brains.Offline) or "Connection" in name or "Timeout" in name:
             return _finish("I can't reach the internet right now, sir. Basic commands still work offline.")
         if isinstance(error, brains.AllBrainsDown):
+            # Brains resting must not block basic commands: open apps, time,
+            # battery, volume and panels need no brain at all. Try the offline
+            # command handler before giving up (it returns None for real chat).
+            try:
+                import offline
+                handled = offline.handle(text)
+            except Exception:
+                handled = None
+            if handled:
+                return _finish(handled)
             return _finish("All my brains are busy or rate limited. Give me a minute.")
         return _finish("Something went wrong with my brain. Check the log.")
 

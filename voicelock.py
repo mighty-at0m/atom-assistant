@@ -56,6 +56,12 @@ def check(audio):
     global ENC
     if os.getenv("ATOM_DISABLE_VOICELOCK", "").lower() in {"1", "true", "yes", "on"}:
         return True, 1.0
+    if not Path(VOICE_FILE).exists():
+        # No enrollment yet: the voice lock must never kill the turn (it used to
+        # raise RuntimeError from voice_score and crash every "hey atom").
+        # Let the turn through unlocked and say so in the log.
+        print("Voice lock: no voice profile yet (run: python enroll.py) - turn allowed, lock off.")
+        return True, 1.0
     if ENC is None:
         ENC = load_encoder()
     return is_me(ENC, audio)

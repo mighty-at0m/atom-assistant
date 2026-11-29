@@ -64,10 +64,18 @@ def wake_loop():
         print("Loading wake model...")
         app.set_status("Loading wake word...")
         model = load_model()
-        import voicelock
-        voicelock.ENC = voicelock.load_encoder()
         app.wake_model = model  # lets "hey atom" interrupt ATOM while it speaks
-        print("Voice lock loaded")
+        try:
+            import voicelock
+            voicelock.ENC = voicelock.load_encoder()
+            print("Voice lock loaded")
+        except Exception:
+            # The voice lock is optional; the wake word is not. If the voice
+            # model cannot load (download blocked, broken install), keep
+            # listening without the lock instead of going deaf until restart.
+            traceback.print_exc()
+            os.environ["ATOM_DISABLE_VOICELOCK"] = "1"
+            print("Voice lock unavailable - continuing without it.")
         app.start_services()  # reminders, notifications, Telegram
         print("Ready. Say 'hey atom'")
         app.set_status("Standing by")

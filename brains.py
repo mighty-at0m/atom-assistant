@@ -1,11 +1,13 @@
 """ATOM's brain chain: if one AI is rate-limited or down, the next one answers.
 
-Order: Groq -> Gemini -> Cerebras -> OpenRouter. A provider is used only when its key exists
+Order: Gemini -> Groq -> Cerebras -> OpenRouter (Gemini first, per the user's choice on 2026-11-29). A provider is used only when its key exists
 (environment variable or a key file beside atom.py). All key files are git-ignored.
 Change a model with ATOM_<NAME>_MODEL, e.g. ATOM_GEMINI_MODEL.
-Groq's main model is llama-3.3-70b-versatile (smart, still fast). If it errors or is
-rate-limited, Groq is retried once with ATOM_GROQ_FALLBACK_MODEL (default the old
-openai/gpt-oss-20b) before the chain moves on, so one bad model never ends the chat.
+Groq's main model is openai/gpt-oss-120b. (llama-3.3-70b-versatile was retired by
+Groq on 2026-08-16 and answers 404; gpt-oss-120b is Groq's named replacement.)
+If it errors or is rate-limited, Groq is retried once with ATOM_GROQ_FALLBACK_MODEL
+(default openai/gpt-oss-20b) before the chain moves on, so one bad model never
+ends the chat.
 """
 
 import json
@@ -19,20 +21,22 @@ from types import SimpleNamespace
 HERE = Path(__file__).parent
 
 PROVIDERS = [
-    {"name": "groq", "env": "GROQ_API_KEY", "file": "groq_key.txt",
-     "url": "https://api.groq.com/openai/v1/chat/completions",
-     "model": os.getenv("ATOM_GROQ_MODEL", "llama-3.3-70b-versatile"),
-     "fallback_model": os.getenv("ATOM_GROQ_FALLBACK_MODEL", "openai/gpt-oss-20b"),
-     "extra": {"reasoning_effort": "low", "parallel_tool_calls": False}},
     {"name": "gemini", "env": "GEMINI_API_KEY", "file": "gemini_key.txt",
      "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-     "model": os.getenv("ATOM_GEMINI_MODEL", "gemini-flash-lite-latest"), "extra": {}},
+     "model": os.getenv("ATOM_GEMINI_MODEL", "gemini-2.5-flash"),
+     "fallback_model": os.getenv("ATOM_GEMINI_FALLBACK_MODEL", "gemini-flash-lite-latest"), "extra": {}},
+    {"name": "groq", "env": "GROQ_API_KEY", "file": "groq_key.txt",
+     "url": "https://api.groq.com/openai/v1/chat/completions",
+     "model": os.getenv("ATOM_GROQ_MODEL", "openai/gpt-oss-120b"),
+     "fallback_model": os.getenv("ATOM_GROQ_FALLBACK_MODEL", "openai/gpt-oss-20b"),
+     "extra": {"reasoning_effort": "low", "parallel_tool_calls": False}},
     {"name": "cerebras", "env": "CEREBRAS_API_KEY", "file": "cerebras_key.txt",
      "url": "https://api.cerebras.ai/v1/chat/completions",
      "model": os.getenv("ATOM_CEREBRAS_MODEL", "gpt-oss-120b"), "extra": {}},
     {"name": "openrouter", "env": "OPENROUTER_API_KEY", "file": "openrouter_key.txt",
      "url": "https://openrouter.ai/api/v1/chat/completions",
-     "model": os.getenv("ATOM_OPENROUTER_MODEL", "openai/gpt-oss-20b:free"), "extra": {}},
+     "model": os.getenv("ATOM_OPENROUTER_MODEL", "openai/gpt-oss-20b:free"),
+     "fallback_model": os.getenv("ATOM_OPENROUTER_FALLBACK_MODEL", "openai/gpt-oss-20b"), "extra": {}},
 ]
 _resting = {}          # provider name -> time it may be tried again
 LAST = {"name": ""}    # which brain answered last (shown on the HUD)

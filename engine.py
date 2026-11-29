@@ -14,7 +14,13 @@ from concurrent.futures import ThreadPoolExecutor
 from stt import listen_for_barge_in, record_until_silence, to_wav_bytes, transcribe
 from fastbrain import ask
 from tts import speak_async, stop_speaking
-from voicelock import check
+try:
+    from voicelock import check
+except Exception as _voicelock_error:  # a broken torch/speechbrain must not stop ATOM starting
+    print("Voice lock unavailable, continuing without it:", type(_voicelock_error).__name__)
+
+    def check(audio):
+        return True, 1.0
 
 # Conversation mode: after the wake word, keep talking with no wake word until you go quiet
 # for this long (seconds). Then ATOM goes back to standby and needs "hey atom" again.
@@ -140,7 +146,13 @@ class Engine:
         with ThreadPoolExecutor(max_workers=2) as executor:
             voice = executor.submit(check, audio)
             text = executor.submit(transcribe, to_wav_bytes(audio))
-            ok, score = voice.result()
+            try:
+                ok, score = voice.result()
+            except Exception as error:
+                # A broken voice check (missing profile, model load failure) must
+                # never kill the turn: continue unlocked and log it in plain words.
+                print("Voice check failed, continuing without it:", type(error).__name__, error)
+                ok, score = True, 0.0
             try:
                 heard = text.result()
                 self.offline = False
