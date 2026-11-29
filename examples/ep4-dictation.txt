@@ -1,0 +1,14 @@
+# EP4 - Your PC can type what you say (Windows key + H)
+# Series: Your PC Already Does This (no-code Windows tips)
+# Note for the recording: after Win+H the dictation bar appears; the typed
+# line below stands in for the spoken sentence so the demo stays silent-proof.
+open notepad
+wait 1
+say Tired of typing long messages? Your PC will type what you say, free.
+keys win+h
+wait 2
+say Press Windows key plus H, start talking, and it types for you.
+type Dear sir, thank you for the opportunity. I am writing to apply for the position.
+wait 1
+say Assignments, emails, long WhatsApp messages - just talk. It even does punctuation if you say it.
+wait 2

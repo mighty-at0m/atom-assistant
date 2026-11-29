@@ -1,0 +1,14 @@
+# EP2 - Windows key + full stop: the hidden emoji panel
+# Series: Your PC Already Does This (no-code Windows tips)
+open notepad
+wait 1
+say Your keyboard is hiding hundreds of emojis. Watch this.
+type Watch this
+keys win+.
+wait 2
+say One shortcut, and every emoji, GIF and symbol is right here. No websites, no copying from Google.
+wait 2
+keys esc
+type  - it works in almost every app on your PC.
+say It works in Notepad, WhatsApp, Word, everywhere. Try it right now.
+wait 2

@@ -1,0 +1,9 @@
+# Win+V clipboard tip - the first ATOM LABS demo script
+open notepad
+wait 1
+type The clipboard remembers everything you copy.
+keys ctrl+a
+keys ctrl+c
+say Now open the clipboard history panel
+keys win+v
+wait 2

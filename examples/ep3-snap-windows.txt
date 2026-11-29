@@ -1,0 +1,16 @@
+# EP3 - Snap two windows side by side without dragging anything
+# Series: Your PC Already Does This (no-code Windows tips)
+open notepad
+wait 1
+type Notes for my next video
+say Stop dragging windows around with your mouse. Do this instead.
+keys win+left
+wait 1
+open calculator
+wait 1
+keys win+right
+wait 1
+say Two apps, perfectly split, in four seconds. Notes on one side, calculator on the other.
+wait 2
+say Perfect for copying figures, following a tutorial, or chatting while you work.
+wait 2

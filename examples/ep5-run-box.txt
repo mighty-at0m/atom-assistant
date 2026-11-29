@@ -1,0 +1,17 @@
+# EP5 - The Run box: open anything in two seconds (Windows key + R)
+# Series: Your PC Already Does This (no-code Windows tips)
+say This little box opens almost anything on your PC, instantly.
+keys win+r
+wait 1
+type notepad
+keys enter
+wait 1
+say Type the name, press Enter, it opens. No searching through menus.
+type Opened in two seconds.
+keys win+r
+wait 1
+type mspaint
+keys enter
+wait 1
+say Paint, Calculator with calc, Control Panel with control. Learn five names and you will never hunt through the Start menu again.
+wait 2
