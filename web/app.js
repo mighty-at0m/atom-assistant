@@ -393,6 +393,22 @@
     });
     $("atom").addEventListener("click", function () { call("talk"); });
     $("stopBtn").addEventListener("click", function (e) { e.stopPropagation(); call("stop"); });
+    var promptInput = $("promptInput");
+    function sendPrompt() {
+      var text = (promptInput.value || "").trim();
+      if (!text) return;
+      var p = call("send_text", text);
+      promptInput.value = "";
+      // ATOM busy: it returns false, so put the text back to send again after.
+      if (p && typeof p.then === "function") p.then(function (ok) { if (!ok && !promptInput.value) promptInput.value = text; });
+      promptInput.focus();
+    }
+    $("promptSend").addEventListener("click", function (e) { e.stopPropagation(); sendPrompt(); });
+    promptInput.addEventListener("keydown", function (e) {
+      e.stopPropagation();  // typing must never trigger the global Space/Escape shortcuts
+      if (e.key === "Enter") { e.preventDefault(); sendPrompt(); }
+    });
+    promptInput.addEventListener("click", function (e) { e.stopPropagation(); });
     $("playBtn").addEventListener("click", function () { S.liveByClick = true; call("live", true); if (!api()) renderVideo(); });
     $("liveBtn").addEventListener("click", function () { S.liveByClick = !S.live; call("live", !S.live); });
     $("channelBtn").addEventListener("click", function () {
@@ -403,6 +419,7 @@
       S.live = false; renderVideo(); S.live = wasLive; S.liveByClick = true; renderVideo();
     });
     document.addEventListener("keydown", function (e) {
+      if (e.target && e.target.id === "promptInput") return;  // typing in the prompt bar
       if (e.code === "Space") { e.preventDefault(); call("talk"); }
       else if (e.code === "Escape") call("stop");
     });

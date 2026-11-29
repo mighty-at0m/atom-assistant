@@ -184,6 +184,15 @@ body:not(.idle) .stop { opacity: 1; pointer-events: auto; }
 body:not(.idle) .hint { display: none; }
 .stop:hover { color: var(--dn); border-color: var(--dn); }
 
+.promptbar { display: flex; gap: 6px; margin-top: 10px; width: 230px; }
+.promptbar input { flex: 1; min-width: 0; background: rgba(6, 20, 28, .85); border: 1px solid var(--line);
+  border-radius: 10px; color: var(--text); font-family: var(--sans); font-size: 12px; padding: 6px 10px; outline: none; }
+.promptbar input:focus { border-color: var(--edge); }
+.promptbar input::placeholder { color: var(--muted); }
+.promptbar button { background: rgba(6, 20, 28, .85); border: 1px solid var(--line); border-radius: 10px;
+  color: var(--cyan); font-size: 12px; padding: 6px 11px; cursor: pointer; }
+.promptbar button:hover { border-color: var(--edge); }
+
 body.docked .core { left: calc(var(--side) + (100vw - 2 * var(--side)) * .915);
   top: calc(var(--stage-top) + (100vh - var(--stage-top) - var(--stage-bottom)) * .85); }
 body.docked .core svg { width: var(--core-small); height: var(--core-small); }
