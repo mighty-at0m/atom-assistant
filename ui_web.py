@@ -76,6 +76,11 @@ class Api:
         self._app.cancel_current()
         return True
 
+    def send_text(self, text):
+        """Typed prompt from the window's prompt bar. Returns False when ATOM is
+        mid-turn, so the page can put the text back in the box."""
+        return self._app.start_text(str(text))
+
     def media(self, action):
         self._app.media(str(action))
         return True

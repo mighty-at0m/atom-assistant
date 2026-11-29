@@ -80,11 +80,22 @@ class AtomApp(Engine, ctk.CTk):
         self.cancel.pack(side="left", padx=6)
         ctk.CTkButton(buttons, text="≡  LOG", command=self.toggle_log, **style).pack(side="left", padx=6)
 
+        prompt = ctk.CTkFrame(self, fg_color=BG)
+        prompt.pack(fill="x", padx=20, pady=(0, 2))
+        self.prompt_entry = ctk.CTkEntry(prompt, placeholder_text="Type to ATOM…", fg_color=PANEL,
+                                         border_color=DIM, border_width=1, text_color=TEXT,
+                                         font=("Segoe UI", 13), height=36, corner_radius=12)
+        self.prompt_entry.pack(side="left", fill="x", expand=True)
+        ctk.CTkButton(prompt, text="➤", command=self._submit_prompt, width=52, height=36, corner_radius=12,
+                      fg_color=PANEL, border_width=1, border_color=STATE_COLORS["idle"], hover_color=DIM,
+                      text_color=TEXT, font=("Consolas", 13, "bold")).pack(side="left", padx=(8, 0))
+        self.prompt_entry.bind("<Return>", lambda e: self._submit_prompt())
+
         self.log = ctk.CTkTextbox(self, height=150, fg_color=PANEL, text_color=TEXT, font=("Consolas", 12),
                                   border_width=1, border_color=DIM, wrap="word")
         self.log_visible = False
         self.mic = self.cancel  # kept for older code that recolours the mic button
-        self.bind("<space>", lambda e: self.start())
+        self.bind("<space>", self._space_pressed)
         self.bind("<Escape>", lambda e: self.cancel_current())
         self._animate()
         self._tick_clock()
@@ -218,6 +229,17 @@ class AtomApp(Engine, ctk.CTk):
 
     def close_to_tray(self):
         self.protocol("WM_DELETE_WINDOW", self.withdraw)
+
+    def _space_pressed(self, event):
+        # Space starts a voice turn - except while typing in the prompt box or the log.
+        if isinstance(event.widget, (tk.Entry, tk.Text)):
+            return
+        self.start()
+
+    def _submit_prompt(self):
+        text = self.prompt_entry.get().strip()
+        if text and self.start_text(text):  # busy: keep the text so it can be sent after
+            self.prompt_entry.delete(0, "end")
 
     def toggle_log(self):
         if self.log_visible:

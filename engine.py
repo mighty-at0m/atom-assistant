@@ -141,6 +141,60 @@ class Engine:
         stop_speaking()
         self.set_status("Stopped")
 
+    def start_text(self, text):
+        """Typed prompt: run one exchange from text instead of the microphone.
+        Returns False (nothing happens) when the text is empty or ATOM is mid-turn,
+        so the window can keep what was typed and let the user send it after."""
+        text = (text or "").strip()
+        if not text:
+            return False
+        if not self.claim():
+            return False
+        self.cancel_event.clear()
+        threading.Thread(target=self.run_text_turn, args=(text,), daemon=True).start()
+        return True
+
+    def run_text_turn(self, text):
+        """One typed exchange: same brain, tools and spoken reply as a voice turn,
+        minus the microphone and the voice check. Typing 'stop' also drops any
+        message waiting for a yes, exactly like saying it."""
+        try:
+            from wake import PAUSE
+            PAUSE.set()
+        except Exception:
+            pass
+        try:
+            import ducker
+            ducker.duck()  # music down while ATOM answers, same as a voice turn
+        except Exception:
+            pass
+        try:
+            cleaned = text.lower().strip(" .!?,")
+            if cleaned in SLEEP_WORDS:
+                import tools
+                tools.cancel_pending()
+                return
+            self.add("You", text)
+            if self.offline:
+                import offline
+                reply = offline.handle(text) or "I'm offline right now, sir, so I can only do basic commands like open apps, time, battery and volume."
+            else:
+                reply = self._think(text)
+            self.add("ATOM", reply)
+            if not self.cancel_event.is_set():
+                self._say(reply)
+        except Exception as error:
+            print("ATOM text error:", type(error).__name__, str(error)[:200])
+            self.add("Error", "Something went wrong with that. Try again.")
+            self.set_status("Error")
+            time.sleep(1.5)
+        finally:
+            try:
+                self._release()
+            except Exception:
+                self.busy = False  # a typed turn must never leave ATOM stuck busy
+            self.set_status("Standing by")
+
     def _hear(self, audio):
         """Voice-check and transcribe at the same time. Returns (ok, score, text)."""
         with ThreadPoolExecutor(max_workers=2) as executor:
