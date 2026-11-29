@@ -20,6 +20,7 @@ Thumbs.db
 # Personal data: never publish
 my_voice.npy
 memory.json
+corrections.json
 
 # Downloaded models and wake-training recordings
 models/

@@ -4,6 +4,7 @@ import json
 import threading
 
 import brains
+from corrections import parse_teach, teach as teach_correction
 from memory import context as memory_context
 from tools import TOOL_DEFINITIONS, PENDING, cancel_pending, confirm_pending, run_tool
 
@@ -11,7 +12,12 @@ YES = {"yes", "yeah", "yep", "yes please", "do it", "go ahead", "confirm", "conf
        "yes do it", "yes go ahead", "i approve", "approved", "proceed"}
 NO = {"no", "nope", "cancel", "stop", "don't", "dont", "never mind", "no thanks"}
 
-MODEL = "openai/gpt-oss-20b"
+# The conversational model lives in brains.py (Groq step of the chain); these mirror its
+# defaults so the choice is visible here. Override with ATOM_GROQ_MODEL /
+# ATOM_GROQ_FALLBACK_MODEL. Trivial commands never reach the model at all: spoken yes/no
+# confirmations and panel commands are handled in code above and below.
+MODEL = "llama-3.3-70b-versatile"
+FALLBACK_MODEL = "openai/gpt-oss-20b"  # tried on Groq if MODEL errors or is rate-limited
 MAX_TOOL_ROUNDS = 8  # enough for look -> click -> look -> click tasks
 
 SYSTEM = """You are ATOM, a concise voice assistant on a Windows laptop.
@@ -21,11 +27,15 @@ directly and practically from your own knowledge. Never refuse normal, harmless 
 Use a tool only when it is needed to fulfil a real PC request. You may only use the tools provided.
 Never claim to have performed an action unless its tool result confirms it.
 Only save a memory when the user explicitly asks you to remember it. Memories stay on this PC.
+If the user corrects a word in a way you still need to save ('I meant Y, not X'), call teach_correction
+with wrong and right; learned corrections then apply to everything he says. forget_correction removes one.
 Only read the clipboard when the user explicitly asks about it.
 Every tool you have is pre-approved and safe: call it immediately when asked. Never ask the user
 for permission or confirmation before opening apps, websites, folders, screenshots, or setting the volume.
-For web searches or websites (YouTube, Netflix, Google), use open_website.
-To play music use play_music (one call only, don't also open the app or a website); for pause, skip or resume use media_control.
+For web searches or websites (YouTube, Netflix, Google), use open_website. Never use open_website for music.
+To play music use play_music (one call only, don't also open the app or a website); it plays on Spotify by
+default — the user has Spotify Premium — and starts the song itself. Pass app='youtube' only when the user
+says YouTube or asks for a video or music video. For pause, skip or resume use media_control.
 Describe only what the tool results say happened.
 To work inside an app (click buttons, open playlists, use a website): open it if needed, then read_screen,
 then click by number, then read_screen again to check, and repeat until the job is done. Use press_keys for
@@ -93,6 +103,23 @@ def _words(text):
     return " ".join(text.lower().replace(",", " ").replace(".", " ").replace("!", " ").split())
 
 
+def _music_guard(name, arguments, user_text):
+    """Route music to Spotify in code, not just in the prompt.
+
+    The user has Spotify Premium, so a play request goes to play_music on Spotify unless
+    he named YouTube or asked for a video. Fixes the model's habit of opening YouTube.
+    """
+    said = _words(user_text)
+    if "youtube" in said or "video" in said.split():
+        return name, arguments
+    if name == "play_music" and arguments.get("app") != "spotify":
+        return name, {**arguments, "app": "spotify"}
+    if name == "open_website" and (arguments.get("site") or "").lower().strip() == "youtube" \
+            and arguments.get("search") and said.split()[:1] == ["play"]:
+        return "play_music", {"query": arguments["search"], "app": "spotify"}
+    return name, arguments
+
+
 _brain_lock = threading.Lock()  # voice and Telegram take turns, so the history stays in order
 
 
@@ -120,6 +147,14 @@ def _ask(text, should_stop=None):
             history.append({"role": "user", "content": text})
             return _finish("Okay, cancelled.")
         cancel_pending()  # anything else drops the waiting action
+
+    # A spoken correction ("when I say X I mean Y", "that's not X, it's Y") is learned
+    # here in code, like the confirmations above, so it is always saved even if the
+    # model would have forgotten to call the tool.
+    taught = parse_teach(text)
+    if taught:
+        history.append({"role": "user", "content": text})
+        return _finish(teach_correction(*taught)["message"])
 
     # Plain panel commands ("open chat and music", "close everything") skip the brain: instant.
     import ui_bridge
@@ -158,7 +193,8 @@ def _ask(text, should_stop=None):
                 except json.JSONDecodeError:
                     result = {"ok": False, "message": "The tool arguments were invalid."}
                 else:
-                    result = run_tool(call.function.name, arguments)
+                    tool_name, arguments = _music_guard(call.function.name, arguments, text)
+                    result = run_tool(tool_name, arguments)
                 print("Tool:", call.function.name, "->", result.get("ok"), "|", str(result.get("message", ""))[:120])
                 last_result = result
                 if result.get("needs_confirmation"):

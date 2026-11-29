@@ -5,6 +5,7 @@ import wave
 import numpy as np
 import sounddevice as sd
 
+import corrections
 from groqclient import get_client
 
 RATE = 16000  # 16 kHz mono is what Whisper wants
@@ -155,12 +156,20 @@ def to_wav_bytes(audio):
 
 
 def transcribe(wav_bytes):
+    # Hint Whisper with the words the user has taught ATOM (corrections.py), so it
+    # spells his names and titles right first time; then fix anything it still got
+    # wrong with the learned corrections before the brain sees the text.
+    kwargs = {}
+    prompt = corrections.hint_prompt()
+    if prompt:
+        kwargs["prompt"] = prompt
     result = get_client().audio.transcriptions.create(
         file=("speech.wav", wav_bytes),
         model="whisper-large-v3-turbo",
         language="en",
+        **kwargs,
     )
-    return result.text.strip()
+    return corrections.apply(result.text.strip())
 
 
 if __name__ == "__main__":

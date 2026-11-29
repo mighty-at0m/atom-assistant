@@ -13,6 +13,7 @@ SEARCH_SECONDS = 4
 SCREENSHOT_DIR = HOME / "Pictures" / "ATOM"
 
 from memory import forget, remember
+import corrections
 
 
 # Spoken names -> what Windows "start" understands. "start" finds apps through the
@@ -148,6 +149,32 @@ TOOL_DEFINITIONS = [
     {
         "type": "function",
         "function": {
+            "name": "teach_correction",
+            "description": "Teach ATOM a word it keeps mishearing: whenever the user says 'wrong', ATOM hears 'right' instead, in everything he says from then on. Use when the user corrects a word, name or title, e.g. 'when I say burner boy I mean Burna Boy' or 'that's not chibuike, it's Chibuike'.",
+            "parameters": {
+                "type": "object",
+                "properties": {"wrong": {"type": "string"}, "right": {"type": "string"}},
+                "required": ["wrong", "right"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "forget_correction",
+            "description": "Remove a correction ATOM learned, when the user explicitly asks it to stop correcting that word.",
+            "parameters": {
+                "type": "object",
+                "properties": {"wrong": {"type": "string"}},
+                "required": ["wrong"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "open_website",
             "description": "Open a website or a web search in the default browser, e.g. site='netflix', site='youtube' with search='lofi music', site='spotify' with search='burna boy', or search='weather in Aba'. Pre-approved.",
             "parameters": {
@@ -164,8 +191,9 @@ TOOL_DEFINITIONS = [
         "type": "function",
         "function": {
             "name": "play_music",
-            "description": ("Play a song, artist or playlist. Default app='youtube' (plays automatically). "
-                            "Use app='spotify' only if the user says Spotify; it opens the search in the Spotify app."),
+            "description": ("Play a song, artist or playlist on Spotify (the user has Spotify Premium): it searches "
+                            "and starts the top result playing. Default app='spotify'. Use app='youtube' only if "
+                            "the user says YouTube or asks for a video or music video."),
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -509,17 +537,22 @@ def _first_youtube_video(query):
 MUSIC_STARTED = {"at": 0.0}  # when music was last started, so the conversation can step aside for it
 
 
-def play_music(query, app="youtube"):
-    """Play a song or artist. YouTube starts playing by itself; Spotify opens the search in the app."""
+def play_music(query, app="spotify"):
+    """Play a song or artist, finishing the job: search, start the top result, confirm it plays.
+
+    Spotify is the default (the user has Premium). YouTube only when asked for by name or
+    for a video; a YouTube watch page starts playing by itself.
+    """
     MUSIC_STARTED["at"] = time.time()
     import urllib.parse
     import webbrowser
     if app == "spotify":
-        if "liked" in query.lower():
-            _start("spotify:collection:tracks")
-            return {"ok": True, "message": "Opened your Liked Songs in Spotify. Next, read_screen or click the green Play button."}
-        _start("spotify:search:" + urllib.parse.quote(query))
-        return {"ok": True, "message": f"Opened the {query} search in Spotify. To play it, wait a moment, then click the top result's Play button."}
+        try:
+            return _spotify_start(query)
+        except Exception as error:
+            print("Spotify play failed:", type(error).__name__)
+            return {"ok": False, "message": f"I opened Spotify for {query}, but I couldn't start it playing. "
+                                            "Tap the top result and it will play."}
     try:
         video = _first_youtube_video(query + " official audio")
     except Exception:
@@ -529,6 +562,76 @@ def play_music(query, app="youtube"):
         return {"ok": True, "message": "I opened YouTube results for it. Pick one to play."}
     webbrowser.open("https://www.youtube.com/watch?v=" + video)
     return {"ok": True, "message": f"Playing {query} on YouTube."}
+
+
+# Spotify window furniture that is never a search result, however well it scores.
+_SPOTIFY_CHROME = {"home", "search", "your library", "create playlist", "back", "forward",
+                   "minimise", "minimize", "maximise", "maximize", "close", "restore down",
+                   "spotify premium", "install app", "what's new", "friend activity", "settings",
+                   "now playing", "queue", "connect to a device", "mute", "unmute"}
+
+
+def _spotify_elements():
+    """Clickable elements of the foreground (Spotify) window: (number, name, kind, x, y)."""
+    import screen
+    result = screen.read_screen()
+    if not result.get("ok"):
+        return []
+    return list(screen.LAST_ELEMENTS)
+
+
+def _spotify_playing(elements):
+    """Spotify's play/pause toggle reads 'Pause' only while something is playing."""
+    return any(name.strip().lower() == "pause" for _, name, *_ in elements)
+
+
+def _spotify_start(query):
+    """Open Spotify at the search for query, start the top match, and confirm playback.
+
+    Success is only reported once the window shows the Pause toggle; otherwise the
+    result is an honest failure so ATOM never claims a song is playing when it is not.
+    """
+    import re
+    import screen
+    import urllib.parse
+    liked = "liked" in query.lower()
+    _start("spotify:collection:tracks" if liked else "spotify:search:" + urllib.parse.quote(query))
+    words = [w for w in re.findall(r"[a-z0-9']+", query.lower())
+             if len(w) > 2 and w not in ("song", "songs", "music", "play", "spotify")]
+    for attempt in range(3):
+        time.sleep(2.5 if attempt == 0 else 1.5)
+        elements = _spotify_elements()
+        if not elements:
+            continue
+        target = None
+        if liked:
+            plays = [e for e in elements if e[2] == "Button" and "play" in e[1].lower()]
+            target = plays[0] if plays else None
+            if target:
+                screen.click(str(target[0]))
+        else:
+            rows = []
+            for pos, e in enumerate(elements):
+                if e[2] not in ("ListItem", "DataItem") or e[1].lower() in _SPOTIFY_CHROME:
+                    continue
+                score = sum(1 for w in words if w in e[1].lower())
+                rows.append((-score, pos, e))
+            rows.sort(key=lambda row: (row[0], row[1]))
+            if rows and (rows[0][0] < 0 or not words):
+                target = rows[0][2]
+                screen.click(str(target[0]), double=True)  # a track row plays on double-click
+            if target is None:  # top result is an artist/playlist: use its Play button
+                plays = [e for e in elements if e[2] == "Button" and e[1].strip().lower().startswith("play")]
+                if plays:
+                    target = plays[0]
+                    screen.click(str(target[0]))
+        if target is None:
+            continue
+        time.sleep(1.5)
+        if _spotify_playing(_spotify_elements()):
+            return {"ok": True, "message": f"Playing {query} on Spotify."}
+    return {"ok": False, "message": f"I opened Spotify and searched for {query}, but I couldn't start it "
+                                    "playing. Tap the top result and it will play."}
 
 
 VK_MEDIA = {"play_pause": 0xB3, "pause": 0xB3, "play": 0xB3, "next": 0xB0, "previous": 0xB1, "stop": 0xB2}
@@ -776,11 +879,13 @@ def run_tool(name, arguments):
         "type_text": lambda: _screen("type_text")(arguments["text"], arguments.get("press_enter", False)),
         "press_keys": lambda: _screen("press_keys")(arguments["keys"]),
         "scroll": lambda: _screen("scroll")(arguments["direction"], arguments.get("amount", 5)),
-        "play_music": lambda: play_music(arguments["query"], arguments.get("app", "youtube")),
+        "play_music": lambda: play_music(arguments["query"], arguments.get("app", "spotify")),
         "media_control": lambda: media_control(arguments["action"]),
         "request_action": lambda: request_action(arguments["action"], arguments.get("target", "")),
         "remember_preference": lambda: remember(arguments["key"], arguments["value"]),
         "forget_preference": lambda: forget(arguments["key"]),
+        "teach_correction": lambda: corrections.teach(arguments["wrong"], arguments["right"]),
+        "forget_correction": lambda: corrections.forget(arguments["wrong"]),
         "get_weather": lambda: __import__("webtools").get_weather(arguments.get("city")),
         "get_news": lambda: __import__("webtools").get_news(arguments.get("topic"), arguments.get("count", 5)),
         "web_search": lambda: __import__("webtools").web_search(arguments["query"]),
