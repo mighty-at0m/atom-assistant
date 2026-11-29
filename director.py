@@ -160,6 +160,55 @@ def run_script(steps, actions=None, sleep=time.sleep, now=time.monotonic):
     return {"ok": True, "message": stopped.get("message", "Recording stopped."), "markers": markers}
 
 
+def find_script(query, folder=None):
+    """Resolve a spoken name ('episode 2', 'ep2', 'emoji', 'clipboard') to a
+    script file in the examples folder. Returns a Path or None."""
+    folder = Path(folder) if folder else Path(__file__).parent / "examples"
+    files = sorted(folder.glob("*.txt")) if folder.exists() else []
+    q = (query or "").lower().strip()
+    digits = "".join(ch for ch in q if ch.isdigit())
+    words = [w for w in q.replace("-", " ").split() if len(w) >= 3]
+    for path in files:
+        stem = path.stem.lower()
+        if q and (q == stem or q in stem or stem in q):
+            return path
+        if any(w in stem for w in words):  # 'the emoji one' -> ep2-emoji-panel
+            return path
+        if digits and stem.startswith(f"ep{digits}-"):
+            return path
+        if digits == "1" and "clipboard" in stem:  # episode 1 predates the epN- names
+            return path
+    return None
+
+
+def record_episode(query, actions=None, sleep=time.sleep, folder=None):
+    """Voice-tool entry point: record the named episode end to end.
+    Returns the standard {'ok', 'message'} tool result."""
+    folder = Path(folder) if folder else Path(__file__).parent / "examples"
+    path = find_script(query, folder)
+    if path is None:
+        names = ", ".join(p.stem for p in sorted(folder.glob("*.txt"))) or "none yet"
+        return {"ok": False, "message": f"I don't have a recording script matching '{query}'. My scripts are: {names}."}
+    try:
+        steps = parse_script(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        return {"ok": False, "message": f"That script has a problem: {error}"}
+    actions = actions or _real_actions()
+    if not actions["obs_status"]().get("connected"):
+        actions["open"]("OBS Studio")  # give OBS one chance to start, then run_script re-checks
+        sleep(8)
+    report = run_script(steps, actions=actions, sleep=sleep)
+    if not report["ok"]:
+        return {"ok": False, "message": report["message"]}
+    markers_path = path.with_suffix(".markers.json")
+    markers_path.write_text(json.dumps(
+        {"recording_message": report["message"], "markers": report["markers"]},
+        indent=1), encoding="utf-8")
+    return {"ok": True,
+            "message": f"Recorded the {path.stem} demo. {report['message']} "
+                       "Timing markers for the voiceover are saved beside the script."}
+
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__)

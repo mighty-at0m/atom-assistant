@@ -311,6 +311,11 @@ TOOL_DEFINITIONS += [
         {"action": {"type": "string", "enum": ["start_recording", "stop_recording", "pause_recording", "resume_recording",
                                                 "switch_scene", "start_streaming", "stop_streaming", "status"]},
          "scene": {"type": "string"}}, ["action"]),
+    _fn("record_demo", "Record a scripted on-screen demo for an ATOM LABS video (the recording director): "
+        "performs the named episode's script on screen - opening apps, typing, pressing shortcuts - while OBS "
+        "records it. Takes over the screen for about a minute. Use for 'record the clip/demo for episode 2' "
+        "or a named tip like 'the emoji one'. Scripts live in examples/.",
+        {"name": {"type": "string"}}, ["name"]),
     _fn("run_routine", "Run a saved routine such as 'start my day', 'recording mode', 'stop recording mode', 'goodnight'.",
         {"name": {"type": "string"}}, ["name"]),
     _fn("morning_brief", "Give the morning brief: greeting, time, weather, Gmail headlines, today's reminders, "
@@ -902,6 +907,7 @@ def run_tool(name, arguments):
         "gmail_status": lambda: __import__("gmail_tools").gmail_status(),
         "obs_status": lambda: __import__("obs_tools").obs_status(),
         "obs_control": lambda: __import__("obs_tools").obs_control(arguments["action"], arguments.get("scene", "")),
+        "record_demo": lambda: __import__("director").record_episode(arguments["name"]),
         "run_routine": lambda: __import__("routines").run_routine(arguments["name"]),
         "morning_brief": lambda: __import__("brief").morning_brief(),
         "creator_mode": lambda: __import__("creator").creator_mode(arguments.get("scene", "")),

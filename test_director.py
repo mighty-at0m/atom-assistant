@@ -105,4 +105,51 @@ passed += 1
 assert director.main(["no_such_script_file.txt"]) == 2
 passed += 1
 
+# Spoken names resolve to the right episode scripts.
+import tempfile
+from pathlib import Path
+
+real = Path(director.__file__).parent / "examples"
+assert director.find_script("episode 2", real).stem == "ep2-emoji-panel"
+assert director.find_script("the emoji one", real).stem == "ep2-emoji-panel"
+assert director.find_script("episode 1", real).stem == "win-v-clipboard"
+assert director.find_script("clipboard", real).stem == "win-v-clipboard"
+assert director.find_script("episode 99", real) is None
+passed += 1
+
+# record_episode end to end with fake actions, in a temp folder: the demo
+# "records", and the markers file lands beside the script.
+with tempfile.TemporaryDirectory() as tmp:
+    script = Path(tmp) / "ep9-test-demo.txt"
+    script.write_text("open notepad\nsay The hook line\ntype hello\n", encoding="utf-8")
+    calls.clear()
+    result = director.record_episode("episode 9", actions=fake_actions(),
+                                     sleep=lambda s: None, folder=tmp)
+    assert result["ok"] and "ep9-test-demo" in result["message"], result
+    markers_file = Path(tmp) / "ep9-test-demo.markers.json"
+    assert markers_file.exists() and "The hook line" in markers_file.read_text(encoding="utf-8")
+    passed += 1
+
+    # Unknown episode: honest refusal listing what exists.
+    result = director.record_episode("episode 42", actions=fake_actions(),
+                                     sleep=lambda s: None, folder=tmp)
+    assert not result["ok"] and "ep9-test-demo" in result["message"]
+    passed += 1
+
+    # OBS asleep: it opens OBS once and carries on when OBS wakes up.
+    calls.clear()
+    state = {"checks": 0}
+    warming = fake_actions()
+
+    def warming_status():
+        state["checks"] += 1
+        return {"connected": state["checks"] > 1, "message": "warming up"}
+
+    warming["obs_status"] = warming_status
+    result = director.record_episode("episode 9", actions=warming,
+                                     sleep=lambda s: None, folder=tmp)
+    assert result["ok"], result
+    assert ("open", "OBS Studio") in calls
+    passed += 1
+
 print(f"test_director: {passed} checks passed")
